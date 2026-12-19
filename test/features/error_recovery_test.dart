@@ -34,6 +34,9 @@ class _SpyPermissionBridge implements PermissionBridge {
 
   @override
   Future<bool> requestMicrophone() async => false;
+
+  @override
+  Future<bool> requestNotifications() async => true;
 }
 
 void main() {

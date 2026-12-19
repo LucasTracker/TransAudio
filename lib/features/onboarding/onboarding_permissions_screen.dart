@@ -13,6 +13,7 @@ abstract interface class PermissionBridge {
   Future<bool> requestMicrophone();
   Future<bool> hasMicrophone();
   Future<bool> requestAudioFiles();
+  Future<bool> requestNotifications();
   Future<void> openSettings();
 }
 
@@ -39,6 +40,19 @@ class DevicePermissionBridge implements PermissionBridge {
     if (audioStatus.isGranted) return true;
     final storageStatus = await Permission.storage.request();
     return storageStatus.isGranted;
+  }
+
+  @override
+  Future<bool> requestNotifications() async {
+    if (defaultTargetPlatform != TargetPlatform.android) {
+      return true;
+    }
+    try {
+      final status = await Permission.notification.request();
+      return status.isGranted;
+    } catch (_) {
+      return false;
+    }
   }
 
   @override

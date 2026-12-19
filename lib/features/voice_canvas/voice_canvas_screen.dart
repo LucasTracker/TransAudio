@@ -63,6 +63,11 @@ class _VoiceCanvasScreenState extends ConsumerState<VoiceCanvasScreen>
   }
 
   Future<void> _startLiveCapture() async {
+    final player = ref.read(audioPlayerProvider);
+    if (player.currentState.isPlaying) {
+      await player.pause();
+    }
+
     final config = ref.read(appConfigProvider);
     if (config.isDemoMode) {
       _startDemoLiveCapture();
@@ -467,39 +472,48 @@ class _VoiceCanvasScreenState extends ConsumerState<VoiceCanvasScreen>
               ),
             ],
           ),
-          const SizedBox(height: TransAudioSpacing.lg),
-          const EditorialHeading(
-            prefix: 'Speak now, or ',
-            accent: 'import',
-            suffix: ' a recording.',
-          ),
-          const SizedBox(height: TransAudioSpacing.lg),
-          AnimatedBuilder(
-            animation: _waveController,
-            builder: (context, _) {
-              final phase = _waveController.value * 6.28318530718;
-              return CobaltAcousticRibbon(
-                phase: _isRecording ? phase * 2.5 : phase * 0.4,
-                amplitude: _isRecording ? 1.25 : 0.72,
-              );
-            },
-          ),
-          if (_isRecording && _interimCaption.isNotEmpty) ...[
-            const SizedBox(height: TransAudioSpacing.md),
-            HairlineCard(
-              padding: const EdgeInsets.all(14),
-              child: Text(
-                _interimCaption,
-                key: const Key('live_interim_caption'),
-                maxLines: 3,
-                overflow: TextOverflow.ellipsis,
-                style: TransAudioTypography.bodyMd(
-                  color: TransAudioColors.onSurface,
-                ),
+          const SizedBox(height: TransAudioSpacing.md),
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const EditorialHeading(
+                    prefix: 'Speak now, or ',
+                    accent: 'import',
+                    suffix: ' a recording.',
+                  ),
+                  const SizedBox(height: TransAudioSpacing.md),
+                  AnimatedBuilder(
+                    animation: _waveController,
+                    builder: (context, _) {
+                      final phase = _waveController.value * 6.28318530718;
+                      return CobaltAcousticRibbon(
+                        phase: _isRecording ? phase * 2.5 : phase * 0.4,
+                        amplitude: _isRecording ? 1.25 : 0.72,
+                      );
+                    },
+                  ),
+                  if (_isRecording && _interimCaption.isNotEmpty) ...[
+                    const SizedBox(height: TransAudioSpacing.md),
+                    HairlineCard(
+                      padding: const EdgeInsets.all(14),
+                      child: Text(
+                        _interimCaption,
+                        key: const Key('live_interim_caption'),
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
+                        style: TransAudioTypography.bodyMd(
+                          color: TransAudioColors.onSurface,
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
               ),
             ),
-          ],
-          const Spacer(),
+          ),
+          const SizedBox(height: TransAudioSpacing.sm),
           if (_isRecording) ...[
             Center(
               child: EditorialStepPill(

@@ -6,6 +6,7 @@ import 'package:transaudio/core/providers/app_providers.dart';
 import 'package:transaudio/core/router/app_routes.dart';
 import 'package:transaudio/core/theme/editorial_widgets.dart';
 import 'package:transaudio/core/theme/transaudio_theme.dart';
+import 'package:transaudio/services/service_providers.dart';
 
 enum _SavedFilter { all, song, voice }
 
@@ -71,6 +72,13 @@ class _SavedTranscriptionsScreenState
   }
 
   Future<void> _deleteSession(TranscriptSession session) async {
+    final player = ref.read(audioPlayerProvider);
+    if (player.currentState.loadedSessionId == session.id) {
+      await player.stop();
+      if (ref.read(activeSessionProvider)?.id == session.id) {
+        ref.read(activeSessionProvider.notifier).clear();
+      }
+    }
     await ref.read(savedTranscriptsProvider.notifier).deleteById(session.id);
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(

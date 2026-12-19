@@ -1,9 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:transaudio/core/models/transaudio_models.dart';
 import 'package:transaudio/core/storage/app_storage.dart';
 import 'package:transaudio/core/storage/saved_transcripts_store.dart';
+import 'package:transaudio/services/service_providers.dart';
 
 /// Overridden in `main.dart` and tests with the initialized SharedPreferences.
 final sharedPreferencesProvider = Provider<SharedPreferences>((ref) {
@@ -234,6 +237,12 @@ class ActiveSessionNotifier extends Notifier<TranscriptSession?> {
     final renamed = state!.copyWith(title: trimmed);
     state = renamed;
     ref.read(savedTranscriptsProvider.notifier).saveOrUpdate(renamed);
+    unawaited(
+      ref.read(audioPlayerProvider).updateSessionMetadata(
+        renamed,
+        ownerName: ref.read(appConfigProvider).profile?.fullName,
+      ),
+    );
   }
 
   void clear() => state = null;

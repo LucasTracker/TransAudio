@@ -1,6 +1,6 @@
 # TransAudio
 
-A Swiss Cobalt Minimalist audio transcription mobile app built with **Flutter**, designed in **Google Stitch** (`TransAudio UI Design` — 26 mobile screens), and powered by Google's dedicated **Gemini 3.5 Transcribe** models (`gemini-3.5-transcribe` and `gemini-3.5-transcribe-live`).
+A Swiss Cobalt Minimalist audio transcription mobile app built with **Flutter**, designed in **Google Stitch** (`TransAudio UI Design` — 27 mobile screens), and powered by Google's dedicated **Gemini 3.5 Transcribe** models (`gemini-3.5-transcribe` and `gemini-3.5-transcribe-live`).
 
 Built as a zero-backend, local-first portfolio app supporting both **Bring Your Own Key (BYOK)** and an instant offline **Demo Mode** so reviewers can explore the complete workflow immediately without credentials.
 
@@ -14,7 +14,8 @@ Built as a zero-backend, local-first portfolio app supporting both **Bring Your 
 - **Verbatim vs. Smart Clean Modes**:
   - **Verbatim (Timestamps)** *(default)*: Word-level timestamps (`word_info`) grouped into clean editorial paragraphs with tappable `MM:SS` margin markers that scrub local audio playback.
   - **Smart Clean**: Automatic disfluency removal, punctuation, and structured prose formatting.
-- **Editorial Transcript Reader**: Inline title rename (synced back to Saved Transcriptions), animated spoken waveform visualizer, one-tap full transcript clipboard copy, and a floating play/pause/seek transport dock.
+- **Editorial Transcript Reader**: Inline title rename (synced back to Saved Transcriptions and active background player metadata), animated spoken waveform visualizer, one-tap full transcript clipboard copy, and a floating play/pause/±10s/seek transport dock.
+- **Background Audio Player & Live Media Notification (`4b. Background Player Notification`)**: Listen to transcribed songs and recordings in the background while navigating other phone apps or workspace screens — powered by Android foreground media playback (`audio_service` + `audio_session`) and iOS Lock Screen Now Playing with live-updating transcription snippets, interactive scrub bar, Rewind 10s / Play-Pause / Forward 10s controls, tap-to-return to the Transcript Reader, and a persistent Cobalt Minimalist in-app mini-player bar.
 - **Offline Demo Mode**: Tap *"Try Demo without a key"* on onboarding (or after removing a key) to walk through audio staging, simulated live captions, and real bundled `.wav` playback + `MM:SS` scrubbing with zero network calls.
 - **Complete Runtime Error Recovery (`E1`–`E8`)**: Every Stitch error screen is wired to real failure conditions including lossless `E4` retry using locally preserved audio.
 

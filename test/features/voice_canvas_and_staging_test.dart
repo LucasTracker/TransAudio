@@ -34,6 +34,9 @@ class _DeniedMicPermissionBridge implements PermissionBridge {
 
   @override
   Future<bool> requestMicrophone() async => false;
+
+  @override
+  Future<bool> requestNotifications() async => true;
 }
 
 class _FakeFilePickerBridge implements FilePickerBridge {

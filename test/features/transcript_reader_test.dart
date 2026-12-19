@@ -119,7 +119,7 @@ void main() {
       router.go(AppRoutes.reader);
       await tester.pumpAndSettle();
 
-      // Inline title rename
+      // Inline title rename propagates to active background playback metadata
       expect(find.text('Product Sync Q3'), findsOneWidget);
       await tester.tap(find.byKey(const Key('reader_title_tap')));
       await tester.pumpAndSettle();
@@ -130,6 +130,7 @@ void main() {
       await tester.tap(find.byKey(const Key('reader_title_save_btn')));
       await tester.pumpAndSettle();
       expect(find.text('Q3 Launch Review'), findsOneWidget);
+      expect(fakePlayer.currentState.sessionTitle, 'Q3 Launch Review');
 
       // Copy full transcript
       await tester.tap(find.byKey(const Key('reader_copy_btn')));
@@ -147,6 +148,20 @@ void main() {
       );
       expect(find.text('01:42'), findsWidgets);
 
+      // Forward 10s and Rewind 10s controls
+      await tester.tap(find.byKey(const Key('reader_forward_btn')));
+      await tester.pump();
+      expect(
+        fakePlayer.currentState.position,
+        const Duration(minutes: 1, seconds: 52),
+      );
+      await tester.tap(find.byKey(const Key('reader_rewind_btn')));
+      await tester.pump();
+      expect(
+        fakePlayer.currentState.position,
+        const Duration(minutes: 1, seconds: 42),
+      );
+
       // Play / Pause toggle
       await tester.tap(find.byKey(const Key('reader_play_pause_btn')));
       await tester.pump();
@@ -156,6 +171,82 @@ void main() {
       await tester.pump();
       expect(fakePlayer.currentState.isPlaying, isFalse);
     });
+
+    testWidgets(
+      'navigating Back preserves playback and returning to reader keeps position',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 884);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final session = TranscriptSession(
+          id: 's-bg',
+          title: 'Midnight Echoes',
+          createdAt: DateTime(2026, 12, 19),
+          duration: const Duration(minutes: 3, seconds: 42),
+          mode: TranscriptionMode.verbatim,
+          audioFilePath: '/tmp/midnight.mp3',
+          segments: const [
+            TranscriptSegment(
+              startTime: Duration.zero,
+              text: 'Opening verse.',
+            ),
+            TranscriptSegment(
+              startTime: Duration(minutes: 1, seconds: 14),
+              text: 'Cobalt light spills across the floor.',
+            ),
+          ],
+        );
+
+        final (container, fakePlayer) = await buildReaderContainer(session);
+        addTearDown(container.dispose);
+
+        final router = container.read(appRouterProvider);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: TransAudioTheme.light(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        router.go(AppRoutes.reader);
+        await tester.pumpAndSettle();
+
+        expect(fakePlayer.loadSessionCalls, 1);
+
+        // Seek to 01:14 and start playback
+        await tester.tap(find.byKey(const Key('segment_row_1')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('reader_play_pause_btn')));
+        await tester.pump();
+        expect(fakePlayer.currentState.isPlaying, isTrue);
+
+        // Tap Back -> leaves reader to Canvas WITHOUT pausing playback
+        await tester.tap(find.byKey(const Key('reader_back_btn')));
+        await tester.pumpAndSettle();
+        expect(find.text('Voice Canvas'), findsOneWidget);
+        expect(fakePlayer.currentState.isPlaying, isTrue);
+        expect(
+          fakePlayer.currentState.position,
+          const Duration(minutes: 1, seconds: 14),
+        );
+
+        // Re-enter reader for the same session -> does NOT reload or reset to 00:00
+        router.go(AppRoutes.reader);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(fakePlayer.loadSessionCalls, 1);
+        expect(fakePlayer.currentState.isPlaying, isTrue);
+        expect(
+          fakePlayer.currentState.position,
+          const Duration(minutes: 1, seconds: 14),
+        );
+        expect(find.text('01:14'), findsWidgets);
+      },
+    );
 
     testWidgets('Smart Clean mode renders clean prose without timestamp badges',
         (tester) async {

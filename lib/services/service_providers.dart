@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:transaudio/services/audio/audio_player_service.dart';
 import 'package:transaudio/services/audio/file_validator.dart';
@@ -42,6 +44,29 @@ final audioPlayerProvider = Provider<AudioPlayerContract>((ref) {
   final player = JustAudioPlayerService();
   ref.onDispose(player.dispose);
   return player;
+});
+
+/// Live stream of [AudioPlaybackState] seeded immediately with `currentState`.
+final audioPlaybackStateProvider = StreamProvider<AudioPlaybackState>((ref) {
+  final player = ref.watch(audioPlayerProvider);
+  final controller = StreamController<AudioPlaybackState>();
+  controller.add(player.currentState);
+  final sub = player.stateStream.listen(
+    controller.add,
+    onError: controller.addError,
+  );
+  ref.onDispose(() {
+    sub.cancel();
+    controller.close();
+  });
+  return controller.stream;
+});
+
+/// Emits `true` when the user taps the OS media playback notification.
+/// Overridden in `main.dart` with `AudioService.notificationClicked`; defaults
+/// to an empty stream in widget tests so platform channels are never touched.
+final notificationClickStreamProvider = Provider<Stream<bool>>((ref) {
+  return const Stream<bool>.empty();
 });
 
 final demoTranscriptionServiceProvider = Provider<DemoTranscriptionService>((

@@ -29,6 +29,9 @@ class _FakePermissionBridge implements PermissionBridge {
 
   @override
   Future<bool> requestMicrophone() async => true;
+
+  @override
+  Future<bool> requestNotifications() async => true;
 }
 
 void main() {

@@ -10,6 +10,7 @@ import 'package:transaudio/core/providers/app_providers.dart';
 import 'package:transaudio/core/router/app_routes.dart';
 import 'package:transaudio/core/theme/editorial_widgets.dart';
 import 'package:transaudio/core/theme/transaudio_theme.dart';
+import 'package:transaudio/features/onboarding/onboarding_permissions_screen.dart';
 import 'package:transaudio/services/audio/audio_player_service.dart';
 import 'package:transaudio/services/service_providers.dart';
 
@@ -31,8 +32,8 @@ class _TranscriptReaderScreenState extends ConsumerState<TranscriptReaderScreen>
   bool _copied = false;
   Timer? _copyResetTimer;
   bool _editingTitle = false;
+  bool _requestedNotifPerm = false;
   late TextEditingController _titleController;
-  String? _loadedSessionId;
 
   @override
   void initState() {
@@ -45,6 +46,9 @@ class _TranscriptReaderScreenState extends ConsumerState<TranscriptReaderScreen>
 
     final player = ref.read(audioPlayerProvider);
     _playback = player.currentState;
+    if (_playback.isPlaying) {
+      _waveController.repeat();
+    }
     _playerSub = player.stateStream.listen((state) {
       if (!mounted) return;
       setState(() => _playback = state);
@@ -60,19 +64,21 @@ class _TranscriptReaderScreenState extends ConsumerState<TranscriptReaderScreen>
 
   Future<void> _loadAudioIfNeeded() async {
     final session = ref.read(activeSessionProvider);
-    if (session == null || _loadedSessionId == session.id) return;
-    _loadedSessionId = session.id;
+    if (session == null) return;
     _titleController.text = session.title;
 
     final path = session.audioFilePath;
     if (path == null || path.isEmpty) return;
 
     final player = ref.read(audioPlayerProvider);
+    final ownerName = ref.read(appConfigProvider).profile?.fullName;
     try {
-      if (session.isAssetAudio) {
-        await player.loadAsset(path);
-      } else {
-        await player.loadFile(path);
+      await player.loadSession(session, ownerName: ownerName);
+      if (mounted) {
+        setState(() => _playback = player.currentState);
+        if (_playback.isPlaying && !_waveController.isAnimating) {
+          _waveController.repeat();
+        }
       }
     } catch (_) {
       // Allow reading transcript gracefully even if local audio is unavailable.
@@ -114,17 +120,36 @@ class _TranscriptReaderScreenState extends ConsumerState<TranscriptReaderScreen>
     setState(() => _editingTitle = false);
   }
 
+  Future<void> _requestNotificationPermissionOnce() async {
+    if (_requestedNotifPerm) return;
+    _requestedNotifPerm = true;
+    try {
+      await ref.read(permissionBridgeProvider).requestNotifications();
+    } catch (_) {
+      // Notification permission denial must never block playback.
+    }
+  }
+
   Future<void> _togglePlayPause() async {
     final player = ref.read(audioPlayerProvider);
     if (_playback.isPlaying) {
       await player.pause();
     } else {
+      unawaited(_requestNotificationPermissionOnce());
       await player.play();
     }
   }
 
   Future<void> _seekTo(Duration target) async {
     await ref.read(audioPlayerProvider).seek(target);
+  }
+
+  Future<void> _skipBackward() async {
+    await ref.read(audioPlayerProvider).skipBackward();
+  }
+
+  Future<void> _skipForward() async {
+    await ref.read(audioPlayerProvider).skipForward();
   }
 
   int _activeSegmentIndex(TranscriptSession session) {
@@ -203,10 +228,7 @@ class _TranscriptReaderScreenState extends ConsumerState<TranscriptReaderScreen>
                 key: const Key('reader_back_btn'),
                 icon: Icons.arrow_back,
                 tooltip: 'Back to recordings',
-                onPressed: () async {
-                  await ref.read(audioPlayerProvider).pause();
-                  if (context.mounted) context.go(AppRoutes.canvas);
-                },
+                onPressed: () => context.go(AppRoutes.canvas),
               ),
               Row(
                 mainAxisSize: MainAxisSize.min,
@@ -428,90 +450,104 @@ class _TranscriptReaderScreenState extends ConsumerState<TranscriptReaderScreen>
             ),
           ),
           const SizedBox(height: TransAudioSpacing.sm),
-          // Floating Minimalist Transport Dock
+          // Floating Minimalist Transport Dock (aligned with Stitch 4b transport bar)
           HairlineCard(
-            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+            padding: const EdgeInsets.fromLTRB(14, 10, 14, 12),
             backgroundColor: TransAudioColors.surfaceContainerLowest,
             radius: TransAudioRadius.xl,
-            child: Row(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
               children: [
-                InkWell(
-                  key: const Key('reader_play_pause_btn'),
-                  onTap: _togglePlayPause,
-                  customBorder: const CircleBorder(),
-                  child: Container(
-                    width: 44,
-                    height: 44,
-                    decoration: const BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: TransAudioColors.primary,
+                SliderTheme(
+                  data: SliderTheme.of(context).copyWith(
+                    trackHeight: 4,
+                    thumbShape: const RoundSliderThumbShape(
+                      enabledThumbRadius: 6,
                     ),
-                    child: Icon(
-                      _playback.isPlaying
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                      color: TransAudioColors.onPrimary,
-                      size: 24,
+                    overlayShape: const RoundSliderOverlayShape(
+                      overlayRadius: 14,
                     ),
+                    activeTrackColor: TransAudioColors.primary,
+                    inactiveTrackColor: TransAudioColors.outlineVariant,
+                    thumbColor: TransAudioColors.primary,
+                  ),
+                  child: Slider(
+                    key: const Key('reader_progress_slider'),
+                    value: progress,
+                    onChanged: totalDuration.inMilliseconds > 0
+                        ? (val) {
+                            final ms =
+                                (val * totalDuration.inMilliseconds).round();
+                            _seekTo(Duration(milliseconds: ms));
+                          }
+                        : null,
                   ),
                 ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 8),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      SliderTheme(
-                        data: SliderTheme.of(context).copyWith(
-                          trackHeight: 4,
-                          thumbShape: const RoundSliderThumbShape(
-                            enabledThumbRadius: 6,
-                          ),
-                          overlayShape: const RoundSliderOverlayShape(
-                            overlayRadius: 14,
-                          ),
-                          activeTrackColor: TransAudioColors.primary,
-                          inactiveTrackColor: TransAudioColors.outlineVariant,
-                          thumbColor: TransAudioColors.primary,
-                        ),
-                        child: Slider(
-                          key: const Key('reader_progress_slider'),
-                          value: progress,
-                          onChanged: totalDuration.inMilliseconds > 0
-                              ? (val) {
-                                  final ms =
-                                      (val * totalDuration.inMilliseconds)
-                                          .round();
-                                  _seekTo(Duration(milliseconds: ms));
-                                }
-                              : null,
+                      Text(
+                        _playback.position.toMmSs(),
+                        key: const Key('reader_active_time'),
+                        style: TransAudioTypography.mono(
+                          fontSize: 11,
+                          color: TransAudioColors.primary,
                         ),
                       ),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 8),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Text(
-                              _playback.position.toMmSs(),
-                              key: const Key('reader_active_time'),
-                              style: TransAudioTypography.mono(
-                                fontSize: 11,
-                                color: TransAudioColors.primary,
-                              ),
-                            ),
-                            Text(
-                              totalDuration.toMmSs(),
-                              key: const Key('reader_total_time'),
-                              style: TransAudioTypography.mono(
-                                fontSize: 11,
-                                color: TransAudioColors.onSurfaceVariant,
-                              ),
-                            ),
-                          ],
+                      Text(
+                        totalDuration.toMmSs(),
+                        key: const Key('reader_total_time'),
+                        style: TransAudioTypography.mono(
+                          fontSize: 11,
+                          color: TransAudioColors.onSurfaceVariant,
                         ),
                       ),
                     ],
                   ),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    EditorialCircleIconButton(
+                      key: const Key('reader_rewind_btn'),
+                      icon: Icons.replay_10_rounded,
+                      size: 38,
+                      tooltip: 'Rewind 10 seconds',
+                      onPressed: _skipBackward,
+                    ),
+                    const SizedBox(width: 20),
+                    InkWell(
+                      key: const Key('reader_play_pause_btn'),
+                      onTap: _togglePlayPause,
+                      customBorder: const CircleBorder(),
+                      child: Container(
+                        width: 46,
+                        height: 46,
+                        decoration: const BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: TransAudioColors.primary,
+                        ),
+                        child: Icon(
+                          _playback.isPlaying
+                              ? Icons.pause_rounded
+                              : Icons.play_arrow_rounded,
+                          color: TransAudioColors.onPrimary,
+                          size: 24,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 20),
+                    EditorialCircleIconButton(
+                      key: const Key('reader_forward_btn'),
+                      icon: Icons.forward_10_rounded,
+                      size: 38,
+                      tooltip: 'Forward 10 seconds',
+                      onPressed: _skipForward,
+                    ),
+                  ],
                 ),
               ],
             ),

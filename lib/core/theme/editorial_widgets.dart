@@ -192,6 +192,7 @@ class EditorialCircleIconButton extends StatelessWidget {
     required this.onPressed,
     this.iconColor = TransAudioColors.onSurface,
     this.backgroundColor = TransAudioColors.surfaceContainerLowest,
+    this.size = 38,
   });
 
   final IconData icon;
@@ -199,6 +200,7 @@ class EditorialCircleIconButton extends StatelessWidget {
   final VoidCallback? onPressed;
   final Color iconColor;
   final Color backgroundColor;
+  final double size;
 
   @override
   Widget build(BuildContext context) {
@@ -211,15 +213,15 @@ class EditorialCircleIconButton extends StatelessWidget {
           onTap: onPressed,
           customBorder: const CircleBorder(),
           child: Container(
-            width: 38,
-            height: 38,
+            width: size,
+            height: size,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
               color: backgroundColor,
               border: Border.all(color: TransAudioColors.outlineVariant),
             ),
             alignment: Alignment.center,
-            child: Icon(icon, size: 18, color: iconColor),
+            child: Icon(icon, size: (size * 0.48).clamp(15.0, 22.0), color: iconColor),
           ),
         ),
       ),
