@@ -78,8 +78,12 @@ class _OnboardingPermissionsScreenState
     extends ConsumerState<OnboardingPermissionsScreen> {
   bool _micAllowed = false;
   bool _folderAllowed = false;
+  bool _notificationsAllowed = false;
 
-  int get _grantedCount => (_micAllowed ? 1 : 0) + (_folderAllowed ? 1 : 0);
+  int get _grantedCount =>
+      (_micAllowed ? 1 : 0) +
+      (_folderAllowed ? 1 : 0) +
+      (_notificationsAllowed ? 1 : 0);
 
   Future<void> _requestMic() async {
     final granted = await ref
@@ -93,6 +97,13 @@ class _OnboardingPermissionsScreenState
         .read(permissionBridgeProvider)
         .requestAudioFiles();
     if (mounted) setState(() => _folderAllowed = granted);
+  }
+
+  Future<void> _requestNotifications() async {
+    final granted = await ref
+        .read(permissionBridgeProvider)
+        .requestNotifications();
+    if (mounted) setState(() => _notificationsAllowed = granted);
   }
 
   Future<void> _finish() async {
@@ -131,7 +142,7 @@ class _OnboardingPermissionsScreenState
                   ),
                   const SizedBox(height: TransAudioSpacing.sm),
                   Text(
-                    'Grant microphone access for live recording and file folder access to import audio files.',
+                    'Grant microphone, file folder, and notification access for recording, importing, and background playback.',
                     style: TransAudioTypography.bodyMd(),
                   ),
                   const SizedBox(height: TransAudioSpacing.lg),
@@ -143,7 +154,7 @@ class _OnboardingPermissionsScreenState
                     allowed: _micAllowed,
                     onTap: _requestMic,
                   ),
-                  const SizedBox(height: 14),
+                  const SizedBox(height: 12),
                   _PermissionCard(
                     key: const Key('perm_folder_card'),
                     icon: Icons.folder_open_outlined,
@@ -152,14 +163,25 @@ class _OnboardingPermissionsScreenState
                     allowed: _folderAllowed,
                     onTap: _requestFiles,
                   ),
+                  const SizedBox(height: 12),
+                  _PermissionCard(
+                    key: const Key('perm_notifications_card'),
+                    icon: Icons.notifications_outlined,
+                    title: 'Notifications',
+                    subtitle: 'Background player & lyrics',
+                    allowed: _notificationsAllowed,
+                    onTap: _requestNotifications,
+                  ),
                   const SizedBox(height: TransAudioSpacing.lg),
                   Center(
                     child: Text(
-                      '$_grantedCount OF 2 PERMISSIONS GRANTED',
+                      '$_grantedCount OF 3 PERMISSIONS GRANTED',
                       key: const Key('perm_counter_text'),
                       style: TransAudioTypography.mono(
                         fontSize: 11,
-                        color: TransAudioColors.primary,
+                        color: _grantedCount == 3
+                            ? TransAudioColors.primary
+                            : TransAudioColors.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -227,9 +249,9 @@ class _PermissionCard extends StatelessWidget {
                 Text(title, style: TransAudioTypography.title(fontSize: 14)),
                 Text(
                   subtitle,
-                  style: TransAudioTypography.labelSm(
+                  style: TransAudioTypography.bodyMd(
                     color: TransAudioColors.onSurfaceVariant,
-                  ),
+                  ).copyWith(fontSize: 12, height: 16 / 12),
                 ),
               ],
             ),

@@ -136,13 +136,23 @@ void main() {
 
       // 1d. Permissions
       expect(find.text('STEP 3 OF 3'), findsOneWidget);
-      expect(find.text('0 OF 2 PERMISSIONS GRANTED'), findsOneWidget);
+      expect(find.byKey(const Key('perm_mic_card')), findsOneWidget);
+      expect(find.byKey(const Key('perm_folder_card')), findsOneWidget);
+      expect(find.byKey(const Key('perm_notifications_card')), findsOneWidget);
+      expect(find.text('Background player & lyrics'), findsOneWidget);
+      expect(find.text('0 OF 3 PERMISSIONS GRANTED'), findsOneWidget);
+      await tester.ensureVisible(find.text('Allow').first);
       await tester.tap(find.text('Allow').first);
       await tester.pumpAndSettle();
-      expect(find.text('1 OF 2 PERMISSIONS GRANTED'), findsOneWidget);
+      expect(find.text('1 OF 3 PERMISSIONS GRANTED'), findsOneWidget);
+      await tester.ensureVisible(find.text('Allow').first);
       await tester.tap(find.text('Allow').first);
       await tester.pumpAndSettle();
-      expect(find.text('2 OF 2 PERMISSIONS GRANTED'), findsOneWidget);
+      expect(find.text('2 OF 3 PERMISSIONS GRANTED'), findsOneWidget);
+      await tester.ensureVisible(find.text('Allow').first);
+      await tester.tap(find.text('Allow').first);
+      await tester.pumpAndSettle();
+      expect(find.text('3 OF 3 PERMISSIONS GRANTED'), findsOneWidget);
 
       // 1e. Onboarding Complete -> Voice Canvas
       await tester.tap(find.byKey(const Key('onboarding_finish_setup')));

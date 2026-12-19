@@ -290,5 +290,518 @@ void main() {
       expect(find.byKey(const Key('segment_timestamp_0')), findsNothing);
       expect(find.byKey(const Key('reader_play_pause_btn')), findsOneWidget);
     });
+
+    testWidgets(
+      'auto-scrolls down on playback progression and up on rewind, backward seek, and completion reset',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 740);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final segments = List<TranscriptSegment>.generate(
+          20,
+          (i) => TranscriptSegment(
+            startTime: Duration(seconds: i * 15),
+            text:
+                'Paragraph ${i + 1}: Every spoken sentence anchors cleanly to its minute mark so listeners can follow long songs and meetings effortlessly.',
+          ),
+        );
+        final session = TranscriptSession(
+          id: 's-long',
+          title: 'Long Editorial Recording',
+          createdAt: DateTime(2026, 12, 19),
+          duration: const Duration(minutes: 5),
+          mode: TranscriptionMode.verbatim,
+          audioFilePath: '/tmp/long.mp3',
+          segments: segments,
+        );
+
+        final (container, fakePlayer) = await buildReaderContainer(session);
+        addTearDown(container.dispose);
+
+        final router = container.read(appRouterProvider);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: TransAudioTheme.light(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        router.go(AppRoutes.reader);
+        await tester.pumpAndSettle();
+
+        final scrollFinder = find.byKey(const Key('reader_transcript_scroll'));
+        final scrollView = tester.widget<SingleChildScrollView>(scrollFinder);
+        final controller = scrollView.controller!;
+        final viewportRect = tester.getRect(scrollFinder);
+
+        expect(controller.position.maxScrollExtent, greaterThan(400));
+        expect(controller.offset, closeTo(0.0, 1.0));
+
+        // Advance playback to 03:00 (segment 12, off-screen below)
+        fakePlayer.simulatePosition(const Duration(minutes: 3));
+        await tester.pumpAndSettle();
+
+        expect(controller.offset, greaterThan(300));
+        final seg12Rect = tester.getRect(find.byKey(const Key('segment_row_12')));
+        expect(seg12Rect.top, greaterThanOrEqualTo(viewportRect.top - 1));
+        expect(seg12Rect.top, lessThan(viewportRect.bottom));
+
+        final offsetAtSeg12 = controller.offset;
+
+        // Rewind 10s crosses back into segment 11 (02:50 -> segment 11 at 02:45)
+        await tester.tap(find.byKey(const Key('reader_rewind_btn')));
+        await tester.pumpAndSettle();
+        expect(controller.offset, lessThan(offsetAtSeg12));
+
+        // Backward seek to 00:30 (segment 2) scrolls further upward
+        await fakePlayer.seek(const Duration(seconds: 30));
+        await tester.pumpAndSettle();
+        final seg2Rect = tester.getRect(find.byKey(const Key('segment_row_2')));
+        expect(seg2Rect.top, greaterThanOrEqualTo(viewportRect.top - 1));
+        expect(seg2Rect.top, lessThan(viewportRect.bottom));
+        expect(controller.offset, lessThan(offsetAtSeg12));
+
+        // Advance back deep into track, then track completion resets to 00:00 -> scrolls up to top
+        fakePlayer.simulatePosition(const Duration(minutes: 4, seconds: 15));
+        await tester.pumpAndSettle();
+        expect(controller.offset, greaterThan(400));
+
+        fakePlayer.simulateCompletion();
+        await tester.pumpAndSettle();
+        expect(controller.offset, closeTo(0.0, 1.0));
+      },
+    );
+
+    testWidgets(
+      're-entering Transcript Reader mid-playback immediately positions active paragraph in view',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 740);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final segments = List<TranscriptSegment>.generate(
+          20,
+          (i) => TranscriptSegment(
+            startTime: Duration(seconds: i * 15),
+            text:
+                'Verse ${i + 1}: Cobalt echoes travel across the midnight studio while the lyrics stay synchronized.',
+          ),
+        );
+        final session = TranscriptSession(
+          id: 's-mid',
+          title: 'Midnight Echoes Full',
+          createdAt: DateTime(2026, 12, 19),
+          duration: const Duration(minutes: 5),
+          mode: TranscriptionMode.verbatim,
+          audioFilePath: '/tmp/midnight_full.mp3',
+          segments: segments,
+        );
+
+        final (container, fakePlayer) = await buildReaderContainer(session);
+        addTearDown(container.dispose);
+
+        // Pre-load and advance playback in background before opening Reader
+        await fakePlayer.loadSession(session);
+        await fakePlayer.play();
+        fakePlayer.simulatePosition(const Duration(minutes: 3, seconds: 5));
+
+        final router = container.read(appRouterProvider);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: TransAudioTheme.light(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        router.go(AppRoutes.reader);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+
+        final scrollFinder = find.byKey(const Key('reader_transcript_scroll'));
+        final scrollView = tester.widget<SingleChildScrollView>(scrollFinder);
+        final controller = scrollView.controller!;
+        final viewportRect = tester.getRect(scrollFinder);
+
+        // Playback position is preserved and segment 12 (03:00) is immediately in view
+        expect(
+          fakePlayer.currentState.position,
+          const Duration(minutes: 3, seconds: 5),
+        );
+        expect(controller.offset, greaterThan(300));
+        final seg12Rect = tester.getRect(find.byKey(const Key('segment_row_12')));
+        expect(seg12Rect.top, greaterThanOrEqualTo(viewportRect.top - 1));
+        expect(seg12Rect.top, lessThan(viewportRect.bottom));
+      },
+    );
+
+    testWidgets(
+      'manual scroll pauses auto-scroll, updates directional re-sync pill above/below, and pill tap resumes sync',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 884);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final segments = List<TranscriptSegment>.generate(
+          20,
+          (i) => TranscriptSegment(
+            startTime: Duration(seconds: i * 15),
+            text:
+                'Paragraph ${i + 1}: Manual reading stays calm and steady while background audio keeps moving through each minute.',
+          ),
+        );
+        final session = TranscriptSession(
+          id: 's-manual',
+          title: 'Manual Scroll Detach Test',
+          createdAt: DateTime(2026, 12, 19),
+          duration: const Duration(minutes: 5),
+          mode: TranscriptionMode.verbatim,
+          audioFilePath: '/tmp/manual.mp3',
+          segments: segments,
+        );
+
+        final (container, fakePlayer) = await buildReaderContainer(session);
+        addTearDown(container.dispose);
+
+        final router = container.read(appRouterProvider);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: TransAudioTheme.light(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        router.go(AppRoutes.reader);
+        await tester.pumpAndSettle();
+
+        final scrollFinder = find.byKey(const Key('reader_transcript_scroll'));
+        final scrollView = tester.widget<SingleChildScrollView>(scrollFinder);
+        final controller = scrollView.controller!;
+        final viewportRect = tester.getRect(scrollFinder);
+
+        // Initially synced -> pill hidden
+        expect(find.byKey(const Key('reader_sync_pill')), findsNothing);
+
+        // User manually drags down into the transcript while audio is at 00:00
+        await tester.drag(scrollFinder, const Offset(0, -320));
+        await tester.pumpAndSettle();
+        await tester.drag(scrollFinder, const Offset(0, -320));
+        await tester.pumpAndSettle();
+
+        final detachedOffset = controller.offset;
+        expect(detachedOffset, greaterThan(450));
+
+        // Re-sync pill appears with UPWARD arrow because active segment 0 is above
+        expect(find.byKey(const Key('reader_sync_pill')), findsOneWidget);
+        expect(
+          tester
+              .widget<Icon>(find.byKey(const Key('reader_sync_pill_icon')))
+              .icon,
+          Icons.arrow_upward_rounded,
+        );
+        expect(find.textContaining('Sync to 00:00'), findsOneWidget);
+
+        // Subsequent playback transition does NOT yank viewport while detached
+        fakePlayer.simulatePosition(const Duration(seconds: 15));
+        await tester.pumpAndSettle();
+        expect(controller.offset, closeTo(detachedOffset, 1.0));
+        expect(find.textContaining('Sync to 00:15'), findsOneWidget);
+
+        // Play/Pause toggle while detached preserves manual reading spot
+        await tester.tap(find.byKey(const Key('reader_play_pause_btn')));
+        await tester.pump();
+        await tester.tap(find.byKey(const Key('reader_play_pause_btn')));
+        await tester.pumpAndSettle();
+        expect(controller.offset, closeTo(detachedOffset, 1.0));
+
+        // Playback advances past the user's reading viewport (04:30 -> segment 18 below)
+        fakePlayer.simulatePosition(const Duration(minutes: 4, seconds: 30));
+        await tester.pumpAndSettle();
+        expect(controller.offset, closeTo(detachedOffset, 1.0));
+        expect(
+          tester
+              .widget<Icon>(find.byKey(const Key('reader_sync_pill_icon')))
+              .icon,
+          Icons.arrow_downward_rounded,
+        );
+        expect(find.textContaining('Sync to 04:30'), findsOneWidget);
+
+        // Tapping the re-sync pill scrolls down to segment 18, hides pill, and resumes auto-scroll
+        await tester.tap(find.byKey(const Key('reader_sync_pill')));
+        await tester.pumpAndSettle();
+
+        expect(find.byKey(const Key('reader_sync_pill')), findsNothing);
+        final seg18Rect = tester.getRect(find.byKey(const Key('segment_row_18')));
+        expect(seg18Rect.top, greaterThanOrEqualTo(viewportRect.top - 1));
+        expect(seg18Rect.top, lessThan(viewportRect.bottom));
+        expect(controller.offset, greaterThan(detachedOffset));
+
+        // Future playback transitions now auto-scroll again (e.g., jumping back up to 00:30)
+        fakePlayer.simulatePosition(const Duration(seconds: 30));
+        await tester.pumpAndSettle();
+        final seg2Rect = tester.getRect(find.byKey(const Key('segment_row_2')));
+        expect(seg2Rect.top, greaterThanOrEqualTo(viewportRect.top - 1));
+        expect(seg2Rect.top, lessThan(viewportRect.bottom));
+      },
+    );
+
+    testWidgets(
+      'explicit seek actions and session switch re-engage auto-scroll after manual detachment',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 884);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final segmentsA = List<TranscriptSegment>.generate(
+          18,
+          (i) => TranscriptSegment(
+            startTime: Duration(seconds: i * 15),
+            text:
+                'Track A paragraph ${i + 1}: Explicit seeks always pull the reader right back into sync.',
+          ),
+        );
+        final sessionA = TranscriptSession(
+          id: 's-seek-a',
+          title: 'Track A',
+          createdAt: DateTime(2026, 12, 19),
+          duration: const Duration(minutes: 4, seconds: 30),
+          mode: TranscriptionMode.verbatim,
+          audioFilePath: '/tmp/a.mp3',
+          segments: segmentsA,
+        );
+        final sessionB = TranscriptSession(
+          id: 's-seek-b',
+          title: 'Track B',
+          createdAt: DateTime(2026, 12, 19),
+          duration: const Duration(minutes: 3),
+          mode: TranscriptionMode.verbatim,
+          audioFilePath: '/tmp/b.mp3',
+          segments: List<TranscriptSegment>.generate(
+            12,
+            (i) => TranscriptSegment(
+              startTime: Duration(seconds: i * 15),
+              text: 'Track B paragraph ${i + 1}: Fresh session starts synced at the top.',
+            ),
+          ),
+        );
+
+        final (container, fakePlayer) = await buildReaderContainer(sessionA);
+        addTearDown(container.dispose);
+
+        final router = container.read(appRouterProvider);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: TransAudioTheme.light(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        router.go(AppRoutes.reader);
+        await tester.pumpAndSettle();
+
+        final scrollFinder = find.byKey(const Key('reader_transcript_scroll'));
+        final controller = tester
+            .widget<SingleChildScrollView>(scrollFinder)
+            .controller!;
+
+        // Advance to 00:30 (segment 2), then manually scroll far away
+        fakePlayer.simulatePosition(const Duration(seconds: 30));
+        await tester.pumpAndSettle();
+        await tester.drag(scrollFinder, const Offset(0, -450));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('reader_sync_pill')), findsOneWidget);
+        final offsetBeforeSeek = controller.offset;
+
+        // Rewind 10s re-engages sync, hides pill, and scrolls back upward toward 00:20
+        await tester.tap(find.byKey(const Key('reader_rewind_btn')));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('reader_sync_pill')), findsNothing);
+        expect(controller.offset, lessThan(offsetBeforeSeek));
+
+        // Manually detach again, then switch to session B -> hides pill & resets to top
+        await tester.drag(scrollFinder, const Offset(0, -450));
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('reader_sync_pill')), findsOneWidget);
+
+        container.read(activeSessionProvider.notifier).setSession(sessionB);
+        await tester.pumpAndSettle();
+        expect(find.byKey(const Key('reader_sync_pill')), findsNothing);
+        expect(controller.offset, closeTo(0.0, 1.0));
+      },
+    );
+
+    testWidgets(
+      'Smart Clean mode stays free-scrolling without forced sync or re-sync pill',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 884);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final session = TranscriptSession(
+          id: 's-smart-long',
+          title: 'Long Clean Prose',
+          createdAt: DateTime(2026, 12, 19),
+          duration: const Duration(minutes: 4),
+          mode: TranscriptionMode.smart,
+          audioFilePath: '/tmp/smart_long.wav',
+          segments: List<TranscriptSegment>.generate(
+            14,
+            (i) => TranscriptSegment(
+              startTime: Duration.zero,
+              text:
+                  'Cleaned editorial paragraph ${i + 1} without per-paragraph timestamps, letting the reader scroll freely at their own pace while listening.',
+            ),
+          ),
+        );
+
+        final (container, fakePlayer) = await buildReaderContainer(session);
+        addTearDown(container.dispose);
+
+        final router = container.read(appRouterProvider);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: TransAudioTheme.light(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        router.go(AppRoutes.reader);
+        await tester.pumpAndSettle();
+
+        final scrollFinder = find.byKey(const Key('reader_transcript_scroll'));
+        final controller = tester
+            .widget<SingleChildScrollView>(scrollFinder)
+            .controller!;
+
+        // User scrolls down freely
+        await tester.drag(scrollFinder, const Offset(0, -300));
+        await tester.pumpAndSettle();
+        final userOffset = controller.offset;
+        expect(userOffset, greaterThan(150));
+        expect(find.byKey(const Key('reader_sync_pill')), findsNothing);
+
+        // Playback advances & seeks do not move scroll position or show sync pill
+        fakePlayer.simulatePosition(const Duration(minutes: 2));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const Key('reader_forward_btn')));
+        await tester.pumpAndSettle();
+
+        expect(controller.offset, closeTo(userOffset, 1.0));
+        expect(find.byKey(const Key('reader_sync_pill')), findsNothing);
+      },
+    );
+
+    testWidgets(
+      'auto-resumes scroll sync automatically after 3 seconds of idle time during playback and resets countdown on continued scrolling',
+      (tester) async {
+        tester.view.physicalSize = const Size(390, 884);
+        tester.view.devicePixelRatio = 1.0;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+
+        final segments = List<TranscriptSegment>.generate(
+          20,
+          (i) => TranscriptSegment(
+            startTime: Duration(seconds: i * 15),
+            text:
+                'Verse ${i + 1}: After glancing around the lyrics, TransAudio glides smoothly back to the playing moment automatically.',
+          ),
+        );
+        final session = TranscriptSession(
+          id: 's-auto-resume',
+          title: 'Auto Resume Test',
+          createdAt: DateTime(2026, 12, 19),
+          duration: const Duration(minutes: 5),
+          mode: TranscriptionMode.verbatim,
+          audioFilePath: '/tmp/auto_resume.mp3',
+          segments: segments,
+        );
+
+        final (container, fakePlayer) = await buildReaderContainer(session);
+        addTearDown(container.dispose);
+
+        final router = container.read(appRouterProvider);
+        await tester.pumpWidget(
+          UncontrolledProviderScope(
+            container: container,
+            child: MaterialApp.router(
+              theme: TransAudioTheme.light(),
+              routerConfig: router,
+            ),
+          ),
+        );
+        router.go(AppRoutes.reader);
+        await tester.pumpAndSettle();
+
+        final scrollFinder = find.byKey(const Key('reader_transcript_scroll'));
+        final controller = tester
+            .widget<SingleChildScrollView>(scrollFinder)
+            .controller!;
+        final viewportRect = tester.getRect(scrollFinder);
+
+        // Start playback at 00:15 (segment 1)
+        fakePlayer.simulatePosition(const Duration(seconds: 15));
+        await fakePlayer.play();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
+
+        // User manually drags down far past segment 2 while playing
+        await tester.drag(scrollFinder, const Offset(0, -600));
+        await tester.pump();
+        await tester.drag(scrollFinder, const Offset(0, -600));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+
+        final firstDetachedOffset = controller.offset;
+        expect(firstDetachedOffset, greaterThan(900));
+        expect(find.byKey(const Key('reader_sync_pill')), findsOneWidget);
+
+        // Wait 2 seconds (< 3s delay): still detached, pill still visible
+        await tester.pump(const Duration(seconds: 2));
+        expect(controller.offset, closeTo(firstDetachedOffset, 1.0));
+        expect(find.byKey(const Key('reader_sync_pill')), findsOneWidget);
+
+        // Continued manual drag resets the 3s countdown
+        await tester.drag(scrollFinder, const Offset(0, -150));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        final secondDetachedOffset = controller.offset;
+        expect(secondDetachedOffset, greaterThan(firstDetachedOffset));
+
+        // Advance 2s after second drag (total > 4s since first drag, only 2s since second) -> STILL paused
+        await tester.pump(const Duration(seconds: 2));
+        expect(controller.offset, closeTo(secondDetachedOffset, 1.0));
+        expect(find.byKey(const Key('reader_sync_pill')), findsOneWidget);
+
+        // Advance playback to 00:30 (segment 2, still above) and finish remaining idle delay (> 3s total)
+        fakePlayer.simulatePosition(const Duration(seconds: 30));
+        await tester.pump(const Duration(milliseconds: 1100));
+        // Allow smooth animateTo + AnimatedSwitcher transition to complete
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+
+        // Auto-sync resumed automatically: pill hidden & viewport scrolled back UP to segment 2!
+        expect(find.byKey(const Key('reader_sync_pill')), findsNothing);
+        expect(controller.offset, lessThan(secondDetachedOffset));
+        final seg2Rect = tester.getRect(find.byKey(const Key('segment_row_2')));
+        expect(seg2Rect.top, greaterThanOrEqualTo(viewportRect.top - 1));
+        expect(seg2Rect.top, lessThan(viewportRect.bottom));
+      },
+    );
   });
 }

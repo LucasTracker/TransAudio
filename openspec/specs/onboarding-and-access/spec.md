@@ -54,12 +54,12 @@ The system SHALL provide a "Try Demo without a key" option on the Gemini API Key
 - **THEN** the system enables Demo Mode locally, completes onboarding access requirements, and unlocks the Voice Canvas with a visible Demo Mode indicator
 
 ### Requirement: Onboarding audio and file permissions
-The system SHALL present Microphone and File Folder permission controls with live granted count (`X OF 2 PERMISSIONS GRANTED`) during step 3 of onboarding, allowing the user to grant permissions immediately or skip to onboarding completion.
+The system SHALL present Microphone, File Folder, and Notifications permission controls with live granted count (`X OF 3 PERMISSIONS GRANTED`) during step 3 of onboarding, allowing the user to grant permissions immediately or skip to onboarding completion.
 
 #### Scenario: Granting permissions updates status and completes onboarding
 - **GIVEN** the user is on the Onboarding Permissions screen
-- **WHEN** the user taps Allow on Microphone and File Folder and grants the OS prompts
-- **THEN** each permission control updates to an Allowed state, the counter displays `2 OF 2 PERMISSIONS GRANTED`, and tapping Finish Setup routes through Onboarding Complete to the Voice Canvas
+- **WHEN** the user taps Allow on Microphone, File Folder, and Notifications and grants the OS prompts
+- **THEN** each permission control updates to an Allowed state, the counter displays `3 OF 3 PERMISSIONS GRANTED`, and tapping Finish Setup routes through Onboarding Complete to the Voice Canvas
 
 #### Scenario: Skipping permissions still completes onboarding
 - **GIVEN** the user is on the Onboarding Permissions screen
