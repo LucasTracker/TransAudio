@@ -1,0 +1,27 @@
+{
+  "fileName": "product-sync-q3.wav",
+  "title": "Product Sync: Latency & Upload Flow",
+  "durationSeconds": 20,
+  "segments": [
+    {
+      "startSeconds": 0,
+      "endSeconds": 5,
+      "text": "Good morning everyone. Let's lock in the final upload pipeline and response targets before Friday's build."
+    },
+    {
+      "startSeconds": 5,
+      "endSeconds": 10,
+      "text": "Live microphone chunks now stream at 16 kilohertz over Gemini 3.5 Transcribe Live, keeping captions fluid while speaking."
+    },
+    {
+      "startSeconds": 10,
+      "endSeconds": 15,
+      "text": "For imported recordings, every spoken paragraph anchors directly to its exact minute and second mark."
+    },
+    {
+      "startSeconds": 15,
+      "endSeconds": 20,
+      "text": "Tap any margin timestamp to scrub playback straight to that moment, or switch to Smart Clean in Preferences."
+    }
+  ]
+}
