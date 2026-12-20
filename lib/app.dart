@@ -16,6 +16,7 @@ import 'package:transaudio/features/preferences/edit_profile_screens.dart';
 import 'package:transaudio/features/preferences/key_lifecycle_screens.dart';
 import 'package:transaudio/features/preferences/preferences_screen.dart';
 import 'package:transaudio/features/reader/transcript_reader_screen.dart';
+import 'package:transaudio/features/saved/removing_transcription_screen.dart';
 import 'package:transaudio/features/saved/saved_transcriptions_screen.dart';
 import 'package:transaudio/features/voice_canvas/audio_staging_screen.dart';
 import 'package:transaudio/features/voice_canvas/transcribing_screen.dart';
@@ -32,6 +33,7 @@ TransAudioScreenRegistry buildProductionScreenRegistry() {
     onboardingComplete: (_) => const OnboardingCompleteScreen(),
     canvas: (_) => const VoiceCanvasScreen(),
     saved: (_) => const SavedTranscriptionsScreen(),
+    removingSaved: (_) => const RemovingTranscriptionScreen(),
     staging: (_) => const AudioStagingScreen(),
     transcribing: (_) => const TranscribingScreen(),
     reader: (_) => const TranscriptReaderScreen(),

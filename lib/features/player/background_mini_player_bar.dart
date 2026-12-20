@@ -14,6 +14,7 @@ bool shouldShowMiniPlayerForRoute(String path) {
   if (path == AppRoutes.reader) return false;
   if (path == AppRoutes.splash) return false;
   if (path == AppRoutes.transcribing) return false;
+  if (path == AppRoutes.removingSaved) return false;
   if (path.startsWith('/onboarding')) return false;
   if (path.startsWith('/error')) return false;
   return true;

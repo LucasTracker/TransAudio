@@ -7,6 +7,7 @@ import 'package:transaudio/core/providers/app_providers.dart';
 import 'package:transaudio/core/router/app_router.dart';
 import 'package:transaudio/core/router/app_routes.dart';
 import 'package:transaudio/core/storage/app_storage.dart';
+import 'package:transaudio/features/player/background_mini_player_bar.dart';
 
 void main() {
   group('AppRoutes redirect guards', () {
@@ -65,6 +66,27 @@ void main() {
         AppRoutes.canvas,
       );
       expect(AppRoutes.evaluateRedirect(config, AppRoutes.canvas), isNull);
+    });
+
+    test('/saved/removing requires workspace access and hides mini-player', () {
+      const unauth = AppConfigState(isLoaded: true);
+      expect(
+        AppRoutes.evaluateRedirect(unauth, AppRoutes.removingSaved),
+        AppRoutes.onboardingProfile,
+      );
+
+      const auth = AppConfigState(
+        isLoaded: true,
+        profile: UserProfile(fullName: 'Maya Lin'),
+        onboardingComplete: true,
+        isDemoMode: true,
+      );
+      expect(
+        AppRoutes.evaluateRedirect(auth, AppRoutes.removingSaved),
+        isNull,
+      );
+      expect(shouldShowMiniPlayerForRoute(AppRoutes.removingSaved), isFalse);
+      expect(shouldShowMiniPlayerForRoute(AppRoutes.saved), isTrue);
     });
   });
 

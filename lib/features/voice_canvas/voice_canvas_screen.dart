@@ -9,7 +9,7 @@ import 'package:transaudio/core/router/app_routes.dart';
 import 'package:transaudio/core/theme/editorial_widgets.dart';
 import 'package:transaudio/core/theme/transaudio_theme.dart';
 import 'package:transaudio/features/onboarding/onboarding_permissions_screen.dart';
-import 'package:transaudio/features/voice_canvas/file_picker_bridge.dart';
+import 'package:transaudio/features/voice_canvas/audio_import_helper.dart';
 import 'package:transaudio/services/gemini/gemini_live_client.dart';
 import 'package:transaudio/services/service_providers.dart';
 
@@ -345,55 +345,7 @@ class _VoiceCanvasScreenState extends ConsumerState<VoiceCanvasScreen>
 
   Future<void> _importAudioFile() async {
     if (_isRecording) return;
-    final config = ref.read(appConfigProvider);
-
-    if (config.isDemoMode) {
-      final demoFile = ref
-          .read(demoTranscriptionServiceProvider)
-          .buildDemoStagedFile();
-      ref.read(stagedAudioProvider.notifier).stage(demoFile);
-      context.go(AppRoutes.staging);
-      return;
-    }
-
-    final picked = await ref.read(filePickerBridgeProvider).pickAudioFile();
-    if (picked == null || !mounted) return;
-
-    final validation = ref
-        .read(fileValidatorProvider)
-        .validate(
-          fileName: picked.name,
-          mimeType: picked.mimeType,
-          duration: picked.duration,
-          mode: config.transcriptionMode,
-        );
-
-    if (!validation.isValid) {
-      ref
-          .read(lastErrorProvider.notifier)
-          .setError(
-            validation.error ??
-                AppError(
-                  code: AppErrorCode.e3UnsupportedFile,
-                  fileName: picked.name,
-                ),
-          );
-      context.push(AppRoutes.error(AppErrorCode.e3UnsupportedFile));
-      return;
-    }
-
-    ref
-        .read(stagedAudioProvider.notifier)
-        .stage(
-          StagedAudioFile(
-            filePath: picked.path,
-            fileName: picked.name,
-            mimeType: validation.mimeType!,
-            sizeBytes: picked.sizeBytes,
-            duration: picked.duration,
-          ),
-        );
-    context.go(AppRoutes.staging);
+    await importAudioFileToStaging(context, ref);
   }
 
   String _formatShortDate(DateTime dt) {

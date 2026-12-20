@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -214,15 +215,66 @@ class SavedTranscriptsNotifier extends Notifier<List<TranscriptSession>> {
   }
 
   Future<void> deleteById(String id) async {
+    TranscriptSession? removed;
+    for (final item in state) {
+      if (item.id == id) {
+        removed = item;
+        break;
+      }
+    }
     final updated = state.where((item) => item.id != id).toList();
     state = updated;
     await ref.read(savedTranscriptsStoreProvider).writeAll(updated);
+
+    if (removed != null) {
+      _cleanupOrphanedRecordingFile(removed, remaining: updated);
+    }
+  }
+
+  void _cleanupOrphanedRecordingFile(
+    TranscriptSession removed, {
+    required List<TranscriptSession> remaining,
+  }) {
+    if (removed.isAssetAudio) return;
+    final audioPath = removed.audioFilePath;
+    if (audioPath == null || audioPath.trim().isEmpty) return;
+
+    final normalized = audioPath.replaceAll('\\', '/');
+    final isManagedRecording =
+        normalized.contains('/recordings/') &&
+        !normalized.endsWith('/recordings/');
+    if (!isManagedRecording) return;
+
+    final stillReferenced = remaining.any((s) => s.audioFilePath == audioPath);
+    if (stillReferenced) return;
+
+    try {
+      final file = File(audioPath);
+      if (file.existsSync()) {
+        file.deleteSync();
+      }
+    } catch (_) {
+      // Best-effort cleanup; ignore missing or inaccessible files.
+    }
   }
 }
 
 final savedTranscriptsProvider =
     NotifierProvider<SavedTranscriptsNotifier, List<TranscriptSession>>(
       SavedTranscriptsNotifier.new,
+    );
+
+class LastRemovedSessionNotifier extends Notifier<TranscriptSession?> {
+  @override
+  TranscriptSession? build() => null;
+
+  void setRemoved(TranscriptSession session) => state = session;
+  void clear() => state = null;
+}
+
+final lastRemovedSessionProvider =
+    NotifierProvider<LastRemovedSessionNotifier, TranscriptSession?>(
+      LastRemovedSessionNotifier.new,
     );
 
 class ActiveSessionNotifier extends Notifier<TranscriptSession?> {

@@ -15,6 +15,7 @@ class TransAudioScreenRegistry {
     required this.onboardingComplete,
     required this.canvas,
     this.saved,
+    this.removingSaved,
     required this.staging,
     required this.transcribing,
     required this.reader,
@@ -35,6 +36,7 @@ class TransAudioScreenRegistry {
   final WidgetBuilder onboardingComplete;
   final WidgetBuilder canvas;
   final WidgetBuilder? saved;
+  final WidgetBuilder? removingSaved;
   final WidgetBuilder staging;
   final WidgetBuilder transcribing;
   final WidgetBuilder reader;
@@ -57,6 +59,7 @@ class TransAudioScreenRegistry {
       onboardingComplete: (_) => stub('Onboarding Complete'),
       canvas: (_) => stub('Voice Canvas'),
       saved: (_) => stub('Saved Transcriptions'),
+      removingSaved: (_) => stub('Removing Transcription'),
       staging: (_) => stub('Audio Staging'),
       transcribing: (_) => stub('Transcribing'),
       reader: (_) => stub('Transcript Reader'),
@@ -130,6 +133,12 @@ final appRouterProvider = Provider<GoRouter>((ref) {
         builder: (context, state) =>
             screens.saved?.call(context) ??
             const Scaffold(body: Center(child: Text('Saved Transcriptions'))),
+      ),
+      GoRoute(
+        path: AppRoutes.removingSaved,
+        builder: (context, state) =>
+            screens.removingSaved?.call(context) ??
+            const Scaffold(body: Center(child: Text('Removing Transcription'))),
       ),
       GoRoute(
         path: AppRoutes.staging,

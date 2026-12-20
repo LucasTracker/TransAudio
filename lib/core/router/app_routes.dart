@@ -11,6 +11,7 @@ abstract final class AppRoutes {
 
   static const canvas = '/canvas';
   static const saved = '/saved';
+  static const removingSaved = '/saved/removing';
   static const staging = '/staging';
   static const transcribing = '/transcribing';
   static const reader = '/reader';
@@ -29,6 +30,7 @@ abstract final class AppRoutes {
   static const _workspaceRoutes = {
     canvas,
     saved,
+    removingSaved,
     staging,
     transcribing,
     reader,

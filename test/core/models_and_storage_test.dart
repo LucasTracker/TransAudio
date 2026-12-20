@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -121,5 +123,130 @@ void main() {
       expect(state.keyStatus, KeyStatus.removed);
       expect(await keyStore.readApiKey(), isNull);
     });
+  });
+
+  group('SavedTranscriptsNotifier deletion and cleanup', () {
+    test(
+      'persists deletion, cleans up orphaned /recordings/ files, and preserves shared, asset, and external files',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        final prefs = await SharedPreferences.getInstance();
+
+        final tempRoot = Directory.systemTemp.createTempSync(
+          'transaudio_cleanup_test_',
+        );
+        addTearDown(() {
+          if (tempRoot.existsSync()) {
+            tempRoot.deleteSync(recursive: true);
+          }
+        });
+
+        final recordingsDir = Directory('${tempRoot.path}/recordings')
+          ..createSync(recursive: true);
+        final orphanedFile = File('${recordingsDir.path}/orphan.wav')
+          ..writeAsStringSync('audio-1');
+        final sharedFile = File('${recordingsDir.path}/shared.wav')
+          ..writeAsStringSync('audio-shared');
+        final assetLikeFile = File('${recordingsDir.path}/asset.mp3')
+          ..writeAsStringSync('asset-audio');
+        final externalFile = File('${tempRoot.path}/external.mp3')
+          ..writeAsStringSync('external-audio');
+
+        final container = ProviderContainer(
+          overrides: [
+            sharedPreferencesProvider.overrideWithValue(prefs),
+            keyStorageProvider.overrideWithValue(InMemoryKeyStore()),
+          ],
+        );
+        addTearDown(container.dispose);
+
+        final notifier = container.read(savedTranscriptsProvider.notifier);
+        final orphanSession = TranscriptSession(
+          id: 'orphan-1',
+          title: 'Orphan Track',
+          createdAt: DateTime(2026, 12, 18),
+          duration: const Duration(minutes: 2),
+          mode: TranscriptionMode.verbatim,
+          audioFilePath: orphanedFile.path,
+          segments: const [],
+        );
+        final sharedA = TranscriptSession(
+          id: 'shared-a',
+          title: 'Shared A',
+          createdAt: DateTime(2026, 12, 18, 1),
+          duration: const Duration(minutes: 2),
+          mode: TranscriptionMode.verbatim,
+          audioFilePath: sharedFile.path,
+          segments: const [],
+        );
+        final sharedB = TranscriptSession(
+          id: 'shared-b',
+          title: 'Shared B',
+          createdAt: DateTime(2026, 12, 18, 2),
+          duration: const Duration(minutes: 2),
+          mode: TranscriptionMode.verbatim,
+          audioFilePath: sharedFile.path,
+          segments: const [],
+        );
+        final assetSession = TranscriptSession(
+          id: 'asset-1',
+          title: 'Bundled Demo',
+          createdAt: DateTime(2026, 12, 18, 3),
+          duration: const Duration(minutes: 2),
+          mode: TranscriptionMode.verbatim,
+          audioFilePath: assetLikeFile.path,
+          isAssetAudio: true,
+          segments: const [],
+        );
+        final externalSession = TranscriptSession(
+          id: 'external-1',
+          title: 'External Track',
+          createdAt: DateTime(2026, 12, 18, 4),
+          duration: const Duration(minutes: 2),
+          mode: TranscriptionMode.verbatim,
+          audioFilePath: externalFile.path,
+          segments: const [],
+        );
+
+        for (final s in [
+          orphanSession,
+          sharedA,
+          sharedB,
+          assetSession,
+          externalSession,
+        ]) {
+          await notifier.saveOrUpdate(s);
+        }
+
+        // LastRemovedSessionNotifier stores and clears removed metadata
+        container.read(lastRemovedSessionProvider.notifier).setRemoved(orphanSession);
+        expect(container.read(lastRemovedSessionProvider)?.id, 'orphan-1');
+        container.read(lastRemovedSessionProvider.notifier).clear();
+        expect(container.read(lastRemovedSessionProvider), isNull);
+
+        // Orphaned app-managed recording file is deleted
+        await notifier.deleteById('orphan-1');
+        expect(orphanedFile.existsSync(), isFalse);
+        expect(
+          container.read(savedTranscriptsProvider).any((s) => s.id == 'orphan-1'),
+          isFalse,
+        );
+
+        // Shared path is preserved while another session references it, then deleted when last reference goes
+        await notifier.deleteById('shared-a');
+        expect(sharedFile.existsSync(), isTrue);
+        await notifier.deleteById('shared-b');
+        expect(sharedFile.existsSync(), isFalse);
+
+        // Asset audio and non-/recordings/ external files are never deleted
+        await notifier.deleteById('asset-1');
+        expect(assetLikeFile.existsSync(), isTrue);
+        await notifier.deleteById('external-1');
+        expect(externalFile.existsSync(), isTrue);
+
+        // Verify persistence in SharedPreferences
+        expect(container.read(savedTranscriptsStoreProvider).readAll(), isEmpty);
+      },
+    );
   });
 }

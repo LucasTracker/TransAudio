@@ -288,28 +288,48 @@ void main() {
         await fakePlayer.play();
 
         final router = container.read(appRouterProvider);
+        router.go(AppRoutes.saved);
         await tester.pumpWidget(
           UncontrolledProviderScope(
             container: container,
             child: const TransAudioApp(),
           ),
         );
-        router.go(AppRoutes.saved);
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 100));
 
         expect(find.byKey(const Key('background_mini_player')), findsOneWidget);
 
-        // Swipe-to-delete the currently playing saved song
+        // Swipe-to-delete opens 3e confirmation modal; playback continues until confirmed
         await tester.drag(
           find.byKey(const Key('saved_item_song-4b')),
           const Offset(-400, 0),
         );
-        await tester.pumpAndSettle();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
+        expect(find.byKey(const Key('remove_saved_dialog')), findsOneWidget);
+        expect(fakePlayer.stopCalls, 0);
+        expect(fakePlayer.currentState.isPlaying, isTrue);
+
+        // Confirming removal stops playback, clears active session, and routes to 3e-b
+        await tester.tap(find.byKey(const Key('remove_modal_confirm_btn')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 200));
 
         expect(fakePlayer.stopCalls, 1);
         expect(fakePlayer.currentState.isLoaded, isFalse);
         expect(container.read(activeSessionProvider), isNull);
+        expect(
+          router.routeInformationProvider.value.uri.path,
+          AppRoutes.removingSaved,
+        );
+        expect(find.byKey(const Key('background_mini_player')), findsNothing);
+
+        // Auto-return brings user back to 3f empty library state
+        await tester.pump(const Duration(milliseconds: 1400));
+        await tester.pumpAndSettle();
+        expect(router.routeInformationProvider.value.uri.path, AppRoutes.saved);
+        expect(find.text('0 SAVED ITEMS'), findsOneWidget);
         expect(find.byKey(const Key('background_mini_player')), findsNothing);
       },
     );
